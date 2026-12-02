@@ -321,17 +321,20 @@ function phoneView() {
     <div class="phone-box">${ccBox('ccs')}<input id="ph" type="tel" inputmode="numeric" autocomplete="tel-national" placeholder="Номер телефона" maxlength="14" value="${fmtPhone(PH_DIGITS)}"></div>
     <div class="err" id="err"></div>
     <div class="spacer"></div>
-    <button class="btn" id="go" disabled>Продолжить</button>
     ${window.termsNote ? termsNote() : ''}
+    <button class="btn" id="go" disabled>Продолжить</button>
   </div>`;
-  const inp = $('#ph'), btn = $('#go'), btns = [btn];
-  const upd = () => { btns.forEach(b => { b.disabled = PH_DIGITS.length !== ccOf().n; }); };
+  const inp = $('#ph'), btn = $('#go'), btns = [btn], tc = $('#tc');
+  const agreed = () => !tc || tc.checked;
+  // the button works when the number is complete and the documents are accepted; a complete number with no tick lights the box up
+  const upd = () => { const full = PH_DIGITS.length === ccOf().n; btns.forEach(b => { b.disabled = !full || !agreed(); }); $('#tcl')?.classList.toggle('need', full && !agreed()); };
+  if (tc) tc.addEventListener('change', () => { haptic('select'); upd(); });
   onCc('ccs', () => { PH_DIGITS = PH_DIGITS.slice(0, ccOf().n); phoneView(); });
   inp.addEventListener('input', () => {
     PH_DIGITS = cleanDigits(inp.value);
     inp.value = fmtPhone(PH_DIGITS); $('#err').textContent = ''; upd();
   });
-  inp.addEventListener('keydown', e => { if (e.key === 'Enter' && PH_DIGITS.length === ccOf().n) btn.click(); });
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter' && PH_DIGITS.length === ccOf().n && agreed()) btn.click(); });
   btns.forEach(b => { b.onclick = async () => {
     if (PH_DIGITS.length !== ccOf().n) { $('#err').textContent = 'Введите номер полностью'; return; }
     btns.forEach(x => { x.disabled = true; });
