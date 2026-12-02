@@ -26,6 +26,17 @@ function etaInfo(r) {
   const drive = k => Math.max(5, Math.round(k / 0.35)); // about 21 km/h in the city, as on the map
   let left, stage, sub;
   const c = r.courier, live = !!(c && c.lat != null);
+  if (r.type === 'pickup') {
+    const bn = r.branch?.name || r.branch?.address || '';
+    if (r.status === 'ready') return { title: tr2('Заказ готов!', 'Buyurtma tayyor!'), sub: tr2(`Заберите его в филиале ${bn}`, `Uni ${bn} filialidan olib keting`), stage: 'bag' };
+    const wait = r.status === 'new' ? 25 : Math.max(5, 20 - minSince(r.accepted_at));
+    const at = round5(new Date(now + Math.round(wait) * 60000));
+    return {
+      title: tr2(`Будет готов к ${oxHM(at)}`, `${oxHM(at)} ga tayyor bo‘ladi`),
+      sub: r.status === 'new' ? tr2('Ресторан скоро подтвердит заказ', 'Restoran tez orada buyurtmani tasdiqlaydi') : tr2(`Готовим в филиале ${bn}`, `${bn} filialida tayyorlanmoqda`),
+      stage: r.status === 'new' ? 'wait' : 'chef',
+    };
+  }
   if (r.status === 'new') { left = 5 + 20 + drive(kmTo(r.branch, r.dest)); stage = 'wait'; sub = tr2('Ресторан скоро подтвердит заказ', 'Restoran tez orada buyurtmani tasdiqlaydi'); }
   else if (r.status === 'cooking') { left = Math.max(5, 20 - minSince(r.accepted_at)) + drive(kmTo(r.branch, r.dest)); stage = 'chef'; sub = tr2('Еду уже готовят — скоро передадим курьеру', 'Taom tayyorlanmoqda — tez orada kuryerga beramiz'); }
   else if (r.status === 'ready') { left = 5 + drive(kmTo(r.branch, r.dest)); stage = 'bag'; sub = tr2('Заказ собран, ждёт курьера', 'Buyurtma tayyor, kuryerni kutmoqda'); }
@@ -48,8 +59,8 @@ function trackCard(id, r) {
   return `<div class="tc-top"><div class="tc-txt"><b>${esc(e.title)}</b><span>${esc(e.sub)}</span></div>
       ${stageRing(r.status, e.stage, e.sub)}</div>
     <div class="tc-acts">
-      <button onclick="A.courierContact(${id})" ${hasC ? '' : 'disabled'}><i>${OXI.courier}${r.unread ? `<em>${r.unread}</em>` : ''}</i><span>${tr2('Курьер', 'Kuryer')}</span></button>
-      <button onclick="A.addrInfo(${id})"><i>${OXI.pin}</i><span>${tr2('Адрес', 'Manzil')}</span></button>
+      ${r.type === 'pickup' ? '' : `<button onclick="A.courierContact(${id})" ${hasC ? '' : 'disabled'}><i>${OXI.courier}${r.unread ? `<em>${r.unread}</em>` : ''}</i><span>${tr2('Курьер', 'Kuryer')}</span></button>`}
+      <button onclick="A.addrInfo(${id})"><i>${OXI.pin}</i><span>${r.type === 'pickup' ? tr2('Филиал', 'Filial') : tr2('Адрес', 'Manzil')}</span></button>
       <button onclick="A.orderInfo(${id})"><i>${OXI.list}</i><span>${tr2('Детали заказа', 'Buyurtma tafsilotlari')}</span></button>
     </div>`;
 }
@@ -58,7 +69,7 @@ function trackCard(id, r) {
 A.myOrders = () => {
   const act = (St.orders || []).find(o => ACTIVE.includes(o.status));
   if (!act) return A.profile();
-  if (act.type === 'delivery') A.track(act.id); else A.orderInfo(act.id);
+  A.track(act.id);
 };
 
 async function orderById(id) {
@@ -86,7 +97,7 @@ A.orderInfo = async id => {
         <div class="od-kv"><small>${tr2('Телефон для связи', 'Aloqa telefoni')}</small><b>${esc(St.user?.phone || '')}</b></div>
         <div class="od-btns">
           <button onclick="Sh.close('orderinfo');A.support()"><i>${I.support ? I.support(24) : OXI.chat}</i><span>${tr2('Поддержка', 'Yordam')}</span></button>
-          ${del && active ? `<button onclick="Sh.close('orderinfo');A.track(${o.id})"><i>${OXI.pin}</i><span>${tr2('На карте', 'Xaritada')}</span></button>` : ''}
+          ${active ? `<button onclick="Sh.close('orderinfo');A.track(${o.id})"><i>${OXI.pin}</i><span>${tr2('На карте', 'Xaritada')}</span></button>` : ''}
           ${del && o.status === 'delivering' ? `<button onclick="A.courierContact(${o.id})"><i>${OXI.courier}</i><span>${tr2('Курьер', 'Kuryer')}</span></button>` : ''}
         </div>
       </div>
@@ -112,6 +123,12 @@ const clDateFull = s => { const d = utc(s); return d ? `${d.toLocaleDateString(u
 A.addrInfo = async id => {
   const o = await orderById(id), a = o?.address || {};
   const line = (k, v) => (v ? `<div class="od-kv"><small>${k}</small><b>${esc(v)}</b></div>` : '');
+  if (o?.type === 'pickup') {
+    const b = (St.menu?.branches || []).find(x => x.id === o.branch_id) || {};
+    return Sh.open('addrinfo', () => `<div class="grab"></div><div class="body" style="padding:18px 20px 10px"><h2 style="margin:4px 0 14px;font-size:24px">${tr2('Где забрать заказ', 'Buyurtmani qayerdan olish')}</h2>
+      ${line(tr2('Филиал', 'Filial'), b.name || o.branch_name)}${line(tr2('Адрес', 'Manzil'), b.address)}${line(tr2('Часы работы', 'Ish vaqti'), b.open_time ? `${b.open_time} – ${b.close_time}` : '')}${line(tr2('Телефон', 'Telefon'), b.phone)}
+      ${b.lat != null ? `<a class="btn" style="margin-top:14px;display:flex;align-items:center;justify-content:center;text-decoration:none" href="https://yandex.uz/maps/?rtext=~${b.lat},${b.lng}&rtt=auto" target="_blank" rel="noopener">${tr2('Проложить маршрут', 'Yo‘nalish qurish')}</a>` : ''}</div>`);
+  }
   Sh.open('addrinfo', () => `<div class="grab"></div><div class="body" style="padding:18px 20px 10px"><h2 style="margin:4px 0 14px;font-size:24px">${tr2('Адрес доставки', 'Yetkazib berish manzili')}</h2>
     ${line(tr2('Адрес', 'Manzil'), a.address)}${line(tr2('Подъезд', 'Podyezd'), a.entrance)}${line(tr2('Этаж', 'Qavat'), a.floor)}${line(tr2('Квартира', 'Xonadon'), a.apartment)}${line(tr2('Домофон', 'Domofon'), a.intercom)}${line(tr2('Комментарий', 'Izoh'), a.comment || o?.comment)}
     <p class="gray-t" style="margin:12px 0 0">${tr2('Адрес нельзя изменить после оформления. Если ошиблись — напишите курьеру или в поддержку.', 'Buyurtmadan keyin manzilni o‘zgartirib bo‘lmaydi. Xato bo‘lsa — kuryerga yoki yordam xizmatiga yozing.')}</p></div>`);
