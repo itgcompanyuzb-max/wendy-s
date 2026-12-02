@@ -161,10 +161,14 @@ A.legalDoc = async id => {
   Sh.open('legaldoc', () => `<div class="sh-head" style="padding:max(14px,env(safe-area-inset-top)) 16px 8px"><button onclick="Sh.close('legaldoc')">${I.x()}</button><b style="font-size:17px">${esc(d.title)}</b><span style="width:28px"></span></div>
     <div class="body legal-doc"><p class="gray-t">${tr2('Редакция от', 'Tahrir sanasi:')} ${esc(d.updated)}</p>${d.sections.map(s => `<h3>${esc(s.h)}</h3>${s.p.map(p => `<p>${esc(p)}</p>`).join('')}`).join('')}</div>`, 'full');
 };
-// under "Продолжить" on the phone screen: continuing means agreeing to the documents
-window.termsNote = () => (uzL()
-  ? `<p class="terms-note">Davom etib, siz <a onclick="A.legalDoc('offer')">ommaviy oferta</a>, <a onclick="A.legalDoc('privacy')">maxfiylik siyosati</a> va <a onclick="A.legalDoc('coins')">WendyCoin qoidalari</a>ga rozilik bildirasiz</p>`
-  : `<p class="terms-note">Продолжая, вы принимаете <a onclick="A.legalDoc('offer')">публичную оферту</a>, <a onclick="A.legalDoc('privacy')">политику конфиденциальности</a> и <a onclick="A.legalDoc('coins')">правила WendyCoin</a></p>`);
+// above "Продолжить" on the phone screen: a tick box — the button works only after the customer agrees to the documents
+window.termsNote = () => {
+  const link = (id, t) => `<a onclick="event.preventDefault();event.stopPropagation();A.legalDoc('${id}')">${t}</a>`;
+  const text = uzL()
+    ? `Men ${link('offer', 'ommaviy oferta')}, ${link('privacy', 'maxfiylik siyosati')} va ${link('coins', 'WendyCoin qoidalari')}ga roziman`
+    : `Я принимаю ${link('offer', 'публичную оферту')}, ${link('privacy', 'политику конфиденциальности')} и ${link('coins', 'правила WendyCoin')}`;
+  return `<label class="terms-check" id="tcl"><input type="checkbox" id="tc"><span class="tc-box"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span class="tc-text">${text}</span></label>`;
+};
 
 // accounts made before the documents (or before a new version): ask once, after sign-in
 let termsAsked = false;
