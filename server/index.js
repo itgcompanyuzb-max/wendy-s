@@ -310,21 +310,31 @@ app.get('/api/reverse', wrap(async (req, res) => {
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) return fail(res, 400, 'lat/lng');
   const key = `${lat.toFixed(5)},${lng.toFixed(5)}`;
   if (geoCache.has(key)) return res.json(geoCache.get(key));
-  try {
-    const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&addressdetails=1&zoom=18&accept-language=ru&lat=${lat}&lon=${lng}`, {
-      headers: { 'User-Agent': 'wendys-delivery-app/1.0' }, signal: AbortSignal.timeout(8000),
-    });
-    const j = await r.json();
+  // several map services in turn: a free one can refuse a cloud server's address, then the next one answers
+  const UA = { 'User-Agent': 'wendys-delivery/1.0 (+https://wendy-s-r2cm.onrender.com)', 'Accept-Language': 'ru' };
+  const get = async u => { const r = await fetch(u, { headers: UA, signal: AbortSignal.timeout(6000) }); if (!r.ok) throw new Error(String(r.status)); return r.json(); };
+  const providers = [];
+  if (process.env.YANDEX_MAPS_KEY) providers.push(async () => {
+    const j = await get(`https://geocode-maps.yandex.ru/1.x/?apikey=${encodeURIComponent(process.env.YANDEX_MAPS_KEY)}&format=json&lang=ru_RU&kind=house&results=1&geocode=${lng},${lat}`);
+    const g = j.response?.GeoObjectCollection?.featureMember?.[0]?.GeoObject;
+    const c = g?.metaDataProperty?.GeocoderMetaData?.Address?.Components || [];
+    const pick = k => c.find(x => x.kind === k)?.name || '';
+    return [pick('locality'), pick('street'), pick('house')].filter(Boolean).join(', ') || g?.name || '';
+  });
+  providers.push(async () => {
+    const j = await get(`https://photon.komoot.io/reverse?lat=${lat}&lon=${lng}&limit=1`);
+    const p = j.features?.[0]?.properties || {};
+    return [p.city || p.county || p.state, p.street || p.name, p.housenumber].filter(Boolean).join(', ');
+  });
+  providers.push(async () => {
+    const j = await get(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&addressdetails=1&zoom=18&accept-language=ru&lat=${lat}&lon=${lng}`);
     const a = j.address || {};
-    const city = a.city || a.town || a.village || a.state || '';
-    const street = a.road || a.pedestrian || a.neighbourhood || a.suburb || '';
-    const parts = [city, street, a.house_number].filter(Boolean);
-    const out = { address: parts.join(', ') || j.display_name || '', lat, lng };
-    geoCache.set(key, out);
-    res.json(out);
-  } catch {
-    res.json({ address: '', lat, lng });
+    return [a.city || a.town || a.village || a.state, a.road || a.pedestrian || a.neighbourhood || a.suburb, a.house_number].filter(Boolean).join(', ') || j.display_name || '';
+  });
+  for (const p of providers) {
+    try { const address = await p(); if (address) { const out = { address, lat, lng }; geoCache.set(key, out); return res.json(out); } } catch { /* next service */ }
   }
+  res.json({ address: '', lat, lng }); // nothing found: not remembered, the next try asks again
 }));
 
 // address search (street, district, metro) for the website's location picker; biased to the branches' area

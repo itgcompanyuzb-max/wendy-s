@@ -59,8 +59,9 @@ function trackCard(id, r) {
   return `<div class="tc-top"><div class="tc-txt"><b>${esc(e.title)}</b><span>${esc(e.sub)}</span></div>
       ${stageRing(r.status, e.stage, e.sub)}</div>
     <div class="tc-acts">
-      ${r.type === 'pickup' ? '' : `<button onclick="A.courierContact(${id})" ${hasC ? '' : 'disabled'}><i>${OXI.courier}${r.unread ? `<em>${r.unread}</em>` : ''}</i><span>${tr2('Курьер', 'Kuryer')}</span></button>`}
-      <button onclick="A.addrInfo(${id})"><i>${OXI.pin}</i><span>${r.type === 'pickup' ? tr2('Филиал', 'Filial') : tr2('Адрес', 'Manzil')}</span></button>
+      ${hasC ? `<button onclick="A.orderChat(${id})"><i>${OXI.chat}${r.unread ? `<em>${r.unread}</em>` : ''}</i><span>${tr2('Чат с курьером', 'Kuryer bilan chat')}</span></button>` : ''}
+      ${hasC && r.courier.phone ? `<a class="tc-call" href="tel:${esc(String(r.courier.phone).replace(/[^+\d]/g, ''))}"><i>${OXI.phone}</i><span>${tr2('Позвонить', 'Qo‘ng‘iroq')}</span></a>` : ''}
+      ${r.type === 'pickup' ? `<button onclick="A.addrInfo(${id})"><i>${OXI.pin}</i><span>${tr2('Филиал', 'Filial')}</span></button>` : ''}
       <button onclick="A.orderInfo(${id})"><i>${OXI.list}</i><span>${tr2('Детали заказа', 'Buyurtma tafsilotlari')}</span></button>
     </div>`;
 }
@@ -91,14 +92,12 @@ A.orderInfo = async id => {
   Sh.open('orderinfo', () => `<div class="sh-head" style="padding:max(14px,env(safe-area-inset-top)) 16px 8px"><button onclick="Sh.close('orderinfo')">${I.x()}</button><b style="font-size:18px">${esc(ST_NAMES[o.status] || o.status)}</b><span style="width:28px"></span></div>
     <div class="body od">
       <div class="od-card">
-        <div class="od-status">${stageRing(o.status, { new: 'wait', cooking: 'chef', ready: 'bag', delivering: 'courier', done: 'done' }[o.status] || 'wait')}<div><b>${esc(ST_NAMES[o.status] || o.status)}</b><small>${tr2(`Этап ${RING_STEPS[o.status] ?? 0} из 4`, `${RING_STEPS[o.status] ?? 0}/4 bosqich`)}: ${[tr2('принят', 'qabul qilindi'), tr2('готов', 'tayyor'), del ? tr2('в пути', 'yo‘lda') : tr2('выдаётся', 'berilmoqda'), del ? tr2('доставлен', 'yetkazildi') : tr2('выдан', 'berildi')].map((t, i) => (i < (RING_STEPS[o.status] ?? 0) ? `<em>${t}</em>` : t)).join(' · ')}</small></div></div>
+        <div class="od-status">${stageRing(o.status, { new: 'wait', cooking: 'chef', ready: 'bag', delivering: 'courier', done: 'done' }[o.status] || 'wait')}<div><b>${esc(ST_NAMES[o.status] || o.status)}</b></div></div>
         <div class="od-head"><div><b>${tr2('Заказ', 'Buyurtma')} №${o.id}</b> <button class="od-copy" onclick="A.copyOrderNo(${o.id})" aria-label="copy">${I.copy ? I.copy(18) : '⧉'}</button><small>${esc(clDateFull(o.created_at))}</small></div><b>${money(o.total)}</b></div>
         <div class="od-kv"><small>${del ? tr2('Готовит', 'Tayyorlaydi') : tr2('Забрать в филиале', 'Filialdan olib ketish')}</small><b>${esc(o.branch_name || '')}</b></div>
-        <div class="od-kv"><small>${tr2('Телефон для связи', 'Aloqa telefoni')}</small><b>${esc(St.user?.phone || '')}</b></div>
         <div class="od-btns">
-          <button onclick="Sh.close('orderinfo');A.support()"><i>${I.support ? I.support(24) : OXI.chat}</i><span>${tr2('Поддержка', 'Yordam')}</span></button>
-          ${active ? `<button onclick="Sh.close('orderinfo');A.track(${o.id})"><i>${OXI.pin}</i><span>${tr2('На карте', 'Xaritada')}</span></button>` : ''}
-          ${del && o.status === 'delivering' ? `<button onclick="A.courierContact(${o.id})"><i>${OXI.courier}</i><span>${tr2('Курьер', 'Kuryer')}</span></button>` : ''}
+          <button onclick="Sh.close('orderinfo');A.support()"><i>${I.support ? I.support(24) : OXI.chat}</i><span>${tr2('Чат с поддержкой', 'Yordam chati')}</span></button>
+          ${del && o.status === 'delivering' ? `<button onclick="Sh.close('orderinfo');A.orderChat(${o.id})"><i>${OXI.courier}</i><span>${tr2('Чат с курьером', 'Kuryer bilan chat')}</span></button>` : ''}
         </div>
       </div>
       <div class="od-card"><h3>${tr2('Состав заказа', 'Buyurtma tarkibi')}</h3>
@@ -146,12 +145,13 @@ A.courierContact = async id => {
 const OC = { id: 0, timer: null, items: [] };
 function renderOChat() {
   const mine = m => m.sender === 'user';
-  return `<div class="sh-head" style="padding:max(14px,env(safe-area-inset-top)) 16px 8px"><button onclick="Sh.close('ochat')">${I.x()}</button><b style="font-size:18px">${tr2('Чат с курьером', 'Kuryer bilan chat')}</b><span style="width:28px"></span></div>
+  return `<div class="sh-head" style="padding:max(14px,env(safe-area-inset-top)) 16px 8px"><button onclick="Sh.close('ochat')">${I.x()}</button><b style="font-size:18px">${tr2('Чат с курьером', 'Kuryer bilan chat')}${OC.name ? ' · ' + esc(OC.name) : ''}</b><span style="width:28px"></span></div>
     <div class="oc-list" id="ocl">${OC.items.length ? OC.items.map(m => `<div class="oc-m ${mine(m) ? 'me' : ''}"><span>${esc(m.text)}</span><small>${oxHM(new Date(m.created_at * 1000))}</small></div>`).join('') : `<p class="gray-t" style="text-align:center;margin-top:30px">${tr2('Напишите курьеру, например, как найти подъезд', 'Kuryerga yozing, masalan, podyezdni qanday topish')}</p>`}</div>
     <div class="oc-bar"><input id="oci" maxlength="500" placeholder="${tr2('Сообщение', 'Xabar')}" onkeydown="if(event.key==='Enter')A.ocSend()"><button onclick="A.ocSend()" aria-label="send">${I.right ? I.right() : '›'}</button></div>`;
 }
 A.orderChat = id => {
-  OC.id = id; OC.items = [];
+  OC.id = id; OC.items = []; OC.name = '';
+  api(`/orders/${id}/chat`).then(r => { OC.name = r.courier?.name || ''; Sh.refresh('ochat'); }).catch(() => { });
   Sh.open('ochat', renderOChat, 'full', () => clearInterval(OC.timer));
   const load = async () => {
     try { const r = await api(`/orders/${id}/chat`); if (r.messages.length !== OC.items.length) { OC.items = r.messages; const v = $('#oci')?.value || ''; Sh.refresh('ochat'); const i = $('#oci'); if (i) { i.value = v; } const l = $('#ocl'); if (l) l.scrollTop = l.scrollHeight; } } catch { /* try again */ }
