@@ -505,13 +505,31 @@ function setMapMode(mode, first) {
     $('#b1')?.remove(); renderPickupMarkers(); renderPickupSheet();
   }
 }
+// the street under the pin: from our server, and if it finds nothing, the phone asks the map service itself
 async function reverseGeo() {
   if (M.mode !== 'delivery') return;
-  try {
-    const r = await api(`/reverse?lat=${M.lat}&lng=${M.lng}`);
-    const inp = $('#addr');
-    if (inp && document.activeElement !== inp && r.address) { inp.value = r.address; M.address = r.address; updDeliverBtn(); }
-  } catch { /* ignore */ }
+  const lat = M.lat, lng = M.lng, inp = $('#addr');
+  if (inp && document.activeElement !== inp && !inp.value) inp.placeholder = 'Определяем адрес…';
+  let address = '';
+  try { address = (await api(`/reverse?lat=${lat}&lng=${lng}`)).address || ''; } catch { /* try the phone */ }
+  if (!address) {
+    try {
+      const j = await (await fetch(`https://photon.komoot.io/reverse?lat=${lat}&lon=${lng}&limit=1`, { signal: AbortSignal.timeout(6000) })).json();
+      const p = j.features?.[0]?.properties || {};
+      address = [p.city || p.county || p.state, p.street || p.name, p.housenumber].filter(Boolean).join(', ');
+    } catch { /* next */ }
+  }
+  if (!address) {
+    try {
+      const j = await (await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&addressdetails=1&zoom=18&accept-language=ru&lat=${lat}&lon=${lng}`, { signal: AbortSignal.timeout(6000) })).json();
+      const ad = j.address || {};
+      address = [ad.city || ad.town || ad.village || ad.state, ad.road || ad.pedestrian || ad.neighbourhood || ad.suburb, ad.house_number].filter(Boolean).join(', ');
+    } catch { /* give up */ }
+  }
+  if (M.lat !== lat || M.lng !== lng) return; // the map moved again meanwhile
+  const el = $('#addr'); if (!el) return;
+  el.placeholder = 'Город, улица и дом';
+  if (document.activeElement !== el && address) { el.value = address; M.address = address; updDeliverBtn(); }
 }
 function locateMe(silent) {
   const b = $('#loc'); if (!navigator.geolocation) return silent || toast('Геолокация не поддерживается');

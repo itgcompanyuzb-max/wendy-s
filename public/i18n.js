@@ -103,6 +103,7 @@
     'Заказ готов, можно забирать': 'Buyurtma tayyor, olib ketishingiz mumkin', 'Если это ошибка, напишите нам в поддержку': 'Agar bu xato bo\'lsa, yordam xizmatiga yozing',
     'Достаточно': 'Yetarli',
   };
+  Object.assign(D, { 'Определяем адрес…': 'Manzil aniqlanmoqda…' });
   Object.assign(D, {
     '🎂 С днём рождения!': '🎂 Tug\'ilgan kuningiz bilan!', '🛒 Мы всё ещё ждём вас в корзине': '🛒 Savatda sizni hali ham kutyapmiz',
     'Аккаунт заблокирован. Напишите в поддержку': 'Akkaunt bloklangan. Yordam xizmatiga yozing', 'Подарок на день рождения': 'Tug\'ilgan kun sovg\'asi',
